@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Looking — Reality Lenses</title>
+  <meta name="description" content="Point your camera at the world and explore it through LAMESH and other lenses.">
+  <meta name="theme-color" content="#173f30">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Looking">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main id="views">
+    <!-- LENS / CAMERA VIEW -->
+    <section id="view-lens" class="view lens-view" aria-label="Camera lens">
+      <div id="stage" class="stage" data-mode="live">
+        <!-- Live viewfinder -->
+        <video id="camera-video" class="stage-media" playsinline muted autoplay aria-hidden="true"></video>
+        <!-- Frozen captured frame -->
+        <img id="frozen-img" class="stage-media" alt="Frozen camera frame" hidden>
+
+        <!-- Focus reticle (positioned via --focus-x / --focus-y) -->
+        <div id="focus-reticle" class="focus-reticle" hidden aria-hidden="true">
+          <span class="reticle-ring"></span>
+          <span class="reticle-dot"></span>
+        </div>
+
+        <!-- Tap target overlay for freeze-and-focus -->
+        <button id="stage-tap" class="stage-tap" type="button" aria-label="Tap anywhere on the scene to freeze and focus on that spot"></button>
+
+        <!-- Camera fallback when permission denied / no camera / desktop -->
+        <div id="camera-fallback" class="camera-fallback" hidden>
+          <div class="fallback-card">
+            <div class="fallback-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M9 4 7.5 6.5H4a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-3.5L15 4H9zm3 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>
+            </div>
+            <h1>Looking</h1>
+            <p id="camera-fallback-msg">Point your camera at anything—or pick a photo—to see it through LAMESH and other lenses.</p>
+            <div class="stack">
+              <button id="retry-camera-btn" class="btn primary" type="button">Enable Camera</button>
+              <button id="fallback-album-btn" class="btn" type="button">Choose a Photo</button>
+              <button id="fallback-demo-btn" class="btn subtle" type="button">Try Instant Demo Scene</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top floating HUD: Lens Set Switcher + Status -->
+        <header class="stage-hud-top">
+          <div id="lens-set-bar" class="lens-set-bar" role="tablist" aria-label="Lens sets"></div>
+          <div class="hud-right">
+            <button id="key-badge" class="hud-pill warn" type="button" hidden>Add API Key</button>
+            <button id="demo-chip" class="hud-pill" type="button" title="Try a built-in demo scene">Demo</button>
+          </div>
+        </header>
+
+        <!-- Hint pill while live -->
+        <div id="live-hint" class="live-hint" aria-live="polite">
+          Tap anywhere on the scene to freeze &amp; focus
+        </div>
+
+        <!-- Live mode bottom shutter dock -->
+        <div id="camera-dock" class="camera-dock">
+          <button id="album-btn" class="dock-side" type="button" aria-label="Choose a photo from your library">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm2 0v9.5l3.5-3.5 3 3 2.5-2.5L18 14.5V5H6zm2.5 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg>
+            <span>Photo</span>
+          </button>
+          <button id="shutter-btn" class="shutter" type="button" aria-label="Freeze and look at center of frame">
+            <span class="shutter-inner"></span>
+          </button>
+          <button id="flip-btn" class="dock-side" type="button" aria-label="Switch front and rear camera">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+            <span>Flip</span>
+          </button>
+        </div>
+
+        <!-- Frozen mode quick overlay buttons on image -->
+        <div id="frozen-controls" class="frozen-controls" hidden>
+          <button id="resume-btn" class="hud-pill strong" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L8 6l4 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+            Live Camera
+          </button>
+          <button id="refocus-tip" class="hud-pill ghost" type="button" tabindex="-1" aria-hidden="true">Tap photo to refocus</button>
+        </div>
+      </div>
+
+      <!-- Streaming Glance Drawer (shown when frozen) -->
+      <section id="glance-panel" class="glance-panel" aria-label="Lens insights" hidden>
+        <div class="glance-header">
+          <div class="glance-subject-wrap">
+            <div class="glance-kicker">
+              <span id="glance-set-label">LAMESH</span>
+              <span id="glance-timing" class="timing-badge" aria-live="polite"></span>
+            </div>
+            <h2 id="glance-subject" class="glance-subject">Looking closely…</h2>
+          </div>
+          <div class="glance-actions">
+            <button id="read-glance-btn" class="icon-btn" type="button" aria-label="Read glance summary aloud" aria-pressed="false">
+              <svg class="ic-speak" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <svg class="ic-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            </button>
+            <button id="save-looking-btn" class="icon-btn" type="button" aria-label="Save to journal" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="glance-error" class="inline-error" role="alert" hidden></div>
+
+        <ul id="lens-cards" class="lens-cards" aria-live="polite"></ul>
+      </section>
+
+      <input id="photo-input" type="file" accept="image/*" hidden>
+    </section>
+
+    <!-- JOURNAL VIEW -->
+    <section id="view-journal" class="view page" aria-label="Field journal" hidden></section>
+
+    <!-- SETTINGS VIEW -->
+    <section id="view-settings" class="view page" aria-label="Settings" hidden></section>
+  </main>
+
+  <nav id="tabs" aria-label="Main navigation">
+    <button type="button" data-tab="lens" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Lens
+    </button>
+    <button type="button" data-tab="journal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 4v2h9V7H7zm0 4v2h9v-2H7zm0 4v2h6v-2H7z"/></svg>
+      Journal
+    </button>
+    <button type="button" data-tab="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 3 2.4 1.4 2.9-1 2 3.4-2.3 2 .1 1.4-.1 1.4 2.3 2-2 3.4-2.9-1-2.4 1.4-.6 3h-4l-.6-3-2.4-1.4-2.9 1-2-3.4 2.3-2-.1-1.4.1-1.4-2.3-2 2-3.4 2.9 1L9.4 5l.6-3zm2 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>
+      Settings
+    </button>
+  </nav>
+
+  <!-- Native Modal Dialog for Deep Dive -->
+  <dialog id="dive-dialog" class="dive-dialog" closedby="any" aria-labelledby="dive-title">
+    <div class="dive-shell">
+      <header class="dive-header">
+        <div class="dive-heading">
+          <span id="dive-badge" class="lens-badge" aria-hidden="true">L</span>
+          <div>
+            <h1 id="dive-title" class="dive-title">Language</h1>
+            <p id="dive-subject" class="dive-subject"></p>
+          </div>
+        </div>
+        <div class="dive-header-actions">
+          <button id="dive-read-btn" class="icon-btn" type="button" aria-label="Read deep dive aloud" aria-pressed="false">
+            <svg class="ic-speak" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <svg class="ic-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          </button>
+          <form method="dialog">
+            <button id="dive-close-btn" class="icon-btn" type="submit" value="close" aria-label="Close deep dive">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            </button>
+          </form>
+        </div>
+      </header>
+
+      <!-- Quick sibling lens switcher inside the deep dive -->
+      <div id="dive-siblings" class="dive-siblings" aria-label="Switch lens"></div>
+
+      <div id="dive-body" class="dive-body">
+        <div class="dive-hook-row">
+          <div class="dive-thumb-wrap">
+            <img id="dive-thumb" class="dive-thumb" alt="Captured subject" width="76" height="76">
+            <span id="dive-thumb-dot" class="dive-thumb-dot" aria-hidden="true"></span>
+          </div>
+          <p id="dive-hook" class="dive-hook"></p>
+        </div>
+
+        <div id="dive-content" class="dive-content" aria-live="polite"></div>
+
+        <div id="dive-threads" class="dive-threads" hidden>
+          <h2 class="threads-label">Follow a thread</h2>
+          <div id="dive-thread-pills" class="thread-pills"></div>
+        </div>
+
+        <div id="dive-followups" class="dive-followups"></div>
+      </div>
+
+      <form id="dive-ask-form" class="dive-ask-form">
+        <label for="dive-ask-input" class="sr-only">Ask a question through this lens</label>
+        <input id="dive-ask-input" type="text" placeholder="Ask about this through this lens…" autocomplete="off">
+        <button id="dive-ask-btn" class="btn primary compact" type="submit">Ask</button>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
