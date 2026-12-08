@@ -76,7 +76,7 @@ function buildRequestPayload({ model, messages, maxTokens }) {
 async function streamCompletion({ model, messages, maxTokens, signal, onDelta }) {
   const key = getApiKey();
   if (!key) throw new Error('Add your OpenRouter API key in Settings first (or tap Demo to preview).');
-  if (!navigator.onLine) throw new Error('You are offline. Looking needs a connection for OpenRouter.');
+  if (!navigator.onLine) throw new Error('You are offline. Look needs a connection for OpenRouter.');
 
   const res = await fetch(`${API}/chat/completions`, {
     method: 'POST',
@@ -84,7 +84,7 @@ async function streamCompletion({ model, messages, maxTokens, signal, onDelta })
     headers: {
       Authorization: `Bearer ${key}`,
       'Content-Type': 'application/json',
-      'X-Title': 'Looking - Reality Lenses',
+      'X-Title': 'Look - Reality Lenses',
       'HTTP-Referer': window.location.origin || 'https://localhost',
     },
     body: JSON.stringify(buildRequestPayload({ model, messages, maxTokens })),
@@ -172,7 +172,7 @@ export async function streamGlance({
   ].join('\n');
 
   const prompt = [
-    'You are Looking, a perceptive real-world lens guide helping a curious viewer see everyday reality more deeply.',
+    'You are Look, a perceptive real-world lens guide helping a curious viewer see everyday reality more deeply.',
     describeFocus(focus),
     describeContext(coords),
     '',
@@ -277,7 +277,7 @@ export async function streamDeepDive({
 }) {
   const lens = getLens(lensSetId, lensKey);
   const prompt = [
-    `You are Looking, deepening a viewer's understanding of "${subject}" through the ${lens.name} lens.`,
+    `You are Look, deepening a viewer's understanding of "${subject}" through the ${lens.name} lens.`,
     describeFocus(focus),
     describeContext(coords),
     hook ? `Initial glance observation: "${hook}"` : '',
@@ -490,7 +490,7 @@ export async function streamDemoDeepDive({ lensSetId, lensKey, signal, onUpdate 
 }
 
 export async function streamDemoFollowUp({ question, signal, onUpdate }) {
-  const reply = `In live mode with your OpenRouter key, Looking sends "${question}" along with your frozen frame and lens context directly to your chosen deep-dive model and streams the answer right here—ready to read or listen to aloud.`;
+  const reply = `In live mode with your OpenRouter key, Look sends "${question}" along with your frozen frame and lens context directly to your chosen deep-dive model and streams the answer right here—ready to read or listen to aloud.`;
   const words = reply.split(' ');
   let built = '';
   for (let i = 0; i < words.length; i += 4) {

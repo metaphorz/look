@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only dev server for Looking.
+"""Local-only dev server for Look.
 
 Serves the static app on 127.0.0.1 and exposes /__local_env_key strictly to
 loopback requests by reading OPENROUTER_API_KEY from ~/code/.env or ~/.env.
@@ -42,7 +42,7 @@ def load_openrouter_key() -> str:
     return ''
 
 
-class LookingDevHandler(SimpleHTTPRequestHandler):
+class LookDevHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/__local_env_key':
             host = (self.headers.get('Host') or '').split(':')[0].lower()
@@ -63,14 +63,14 @@ class LookingDevHandler(SimpleHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Local dev server for Looking.')
+    parser = argparse.ArgumentParser(description='Local dev server for Look.')
     parser.add_argument('--port', type=int, default=8124)
     args = parser.parse_args()
 
-    handler = partial(LookingDevHandler, directory=str(ROOT))
+    handler = partial(LookDevHandler, directory=str(ROOT))
     server = ThreadingHTTPServer(('127.0.0.1', args.port), handler)
     has_key = bool(load_openrouter_key())
-    print(f'Serving Looking at http://127.0.0.1:{args.port}/ (local OpenRouter key: {"loaded" if has_key else "not found"})')
+    print(f'Serving Look at http://127.0.0.1:{args.port}/ (local OpenRouter key: {"loaded" if has_key else "not found"})')
     try:
         server.serve_forever()
     except KeyboardInterrupt:

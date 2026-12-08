@@ -1,6 +1,6 @@
 {
-  "name": "Looking — Reality Lenses",
-  "short_name": "Looking",
+  "name": "Look — Reality Lenses",
+  "short_name": "Look",
   "description": "Point your camera at the world and explore it through LAMESH and other lenses.",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,4 @@
-// Main application controller for Looking — Reality Lenses.
+// Main application controller for Look — Reality Lenses.
 // Plain ES modules, zero build step, mobile-first PWA.
 
 import { LENS_SETS, DEFAULT_LENS_SET_ID, getLensSet, getLens } from './lenses.js';
@@ -871,7 +871,7 @@ async function renderJournalView() {
   const h1 = document.createElement('h1');
   h1.textContent = 'Field Journal';
   const sub = document.createElement('p');
-  sub.textContent = 'Saved lookings and explored deep dives stay on this device for offline reading.';
+  sub.textContent = 'Saved looks and explored deep dives stay on this device for offline reading.';
   head.append(h1, sub);
   view.appendChild(head);
 
@@ -886,7 +886,7 @@ async function renderJournalView() {
     const empty = document.createElement('div');
     empty.className = 'card empty-state';
     const p = document.createElement('p');
-    p.textContent = 'No saved lookings yet. Freeze any scene in Lens and tap the bookmark icon to keep it here.';
+    p.textContent = 'No saved looks yet. Freeze any scene in Lens and tap the bookmark icon to keep it here.';
     const goBtn = document.createElement('button');
     goBtn.type = 'button';
     goBtn.className = 'btn primary';
@@ -916,7 +916,7 @@ async function renderJournalView() {
     const img = document.createElement('img');
     img.className = 'journal-thumb';
     img.src = entry.displayUrl;
-    img.alt = bucket.subject || 'Saved looking';
+    img.alt = bucket.subject || 'Saved look';
     img.width = 68;
     img.height = 68;
     img.loading = 'lazy';
@@ -974,7 +974,7 @@ async function renderJournalView() {
   clearBtn.className = 'btn danger';
   clearBtn.textContent = 'Clear All Journal Entries';
   clearBtn.addEventListener('click', async () => {
-    if (!window.confirm('Delete all saved lookings from this device?')) return;
+    if (!window.confirm('Delete all saved looks from this device?')) return;
     await clearJournal();
     if (state.capture) state.capture.saved = false;
     showToast('Journal cleared');

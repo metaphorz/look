@@ -1,8 +1,8 @@
-// Local-only persistence: settings in localStorage and saved "Lookings" in IndexedDB.
-// Prefix is scoped to `looking.` so it never collides with other apps on the same origin.
+// Local-only persistence: settings in localStorage and saved looks in IndexedDB.
+// Prefix is scoped to `look.` so it never collides with other apps on the same origin.
 
-const PREFIX = 'looking.';
-const DB_NAME = 'looking-journal';
+const PREFIX = 'look.';
+const DB_NAME = 'look-journal';
 const STORE_NAME = 'entries';
 
 export const settings = {

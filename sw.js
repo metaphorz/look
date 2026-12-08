@@ -1,6 +1,6 @@
 // Bump VERSION whenever the cached app shell files change.
-const VERSION = 'v2';
-const PREFIX = 'looking-';
+const VERSION = 'v3';
+const PREFIX = 'look-';
 const APP_CACHE = `${PREFIX}app-${VERSION}`;
 
 const APP_FILES = [
@@ -30,7 +30,7 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((key) => key.startsWith(PREFIX) && key !== APP_CACHE)
+          .filter((key) => (key.startsWith(PREFIX) || key.startsWith('looking-')) && key !== APP_CACHE)
           .map((key) => caches.delete(key)),
       ))
       .then(() => self.clients.claim()),

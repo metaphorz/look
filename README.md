@@ -1,4 +1,4 @@
-# Looking — Reality Lenses
+# Look — Reality Lenses
 
 A mobile-first web app (PWA) that turns your phone's camera into a lens on reality. Freeze and focus on anything in front of you to see crisp, streaming insights through **LAMESH** (*Language, Art, Mathematics, Engineering, Science, Humanities*)—or switch to **Naturalist** or **Atelier** lenses—then tap any card for an on-demand deep dive or listen aloud.
 
@@ -23,7 +23,7 @@ Then open `http://127.0.0.1:8124/` in your browser. When running locally via `to
 
 ## Installing on iPhone / Android
 
-Browsers require **HTTPS** for live camera access (`getUserMedia`) on phones (`localhost` is exempt for desktop testing). Publishing this folder on GitHub Pages gives HTTPS automatically; then open it in Safari (iPhone) or Chrome (Android) and choose **Add to Home Screen**.
+Open **https://metaphorz.github.io/look/** in Safari (iPhone) or Chrome (Android) and choose **Add to Home Screen** before pasting your OpenRouter key in **Settings**. (Browsers require HTTPS for live camera access on phones, which GitHub Pages provides automatically.)
 
 ## Adding more lens sets
 
