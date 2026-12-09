@@ -2,7 +2,7 @@
 // Plain ES modules, zero build step, mobile-first PWA.
 
 // Bump BUILD (and VERSION in sw.js) on every published update.
-const BUILD = '2026-12-08a';
+const BUILD = '2026-12-08b';
 
 import { LENS_SETS, DEFAULT_LENS_SET_ID, getLensSet, getLens } from './lenses.js';
 import {
@@ -176,7 +176,7 @@ function refreshKeyBadge() {
 }
 
 function maybeFetchGps() {
-  if (!settings.get('useGps', false) || !navigator.geolocation) {
+  if (!settings.get('useGps', true) || !navigator.geolocation) {
     state.coords = null;
     return;
   }
@@ -1197,7 +1197,7 @@ function renderSettingsView() {
   gpsText.textContent = 'Share approximate GPS as a regional hint (Science & Humanities)';
   const gpsCheck = document.createElement('input');
   gpsCheck.type = 'checkbox';
-  gpsCheck.checked = Boolean(settings.get('useGps', false));
+  gpsCheck.checked = Boolean(settings.get('useGps', true));
   gpsCheck.addEventListener('change', () => {
     settings.set('useGps', gpsCheck.checked);
     maybeFetchGps();

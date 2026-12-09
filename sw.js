@@ -1,5 +1,5 @@
 // Bump VERSION whenever the cached app shell files change.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const PREFIX = 'look-';
 const APP_CACHE = `${PREFIX}app-${VERSION}`;
 
