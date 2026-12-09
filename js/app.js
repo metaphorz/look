@@ -1,6 +1,9 @@
 // Main application controller for Look — Reality Lenses.
 // Plain ES modules, zero build step, mobile-first PWA.
 
+// Bump BUILD (and VERSION in sw.js) on every published update.
+const BUILD = '2026-12-08a';
+
 import { LENS_SETS, DEFAULT_LENS_SET_ID, getLensSet, getLens } from './lenses.js';
 import {
   settings,
@@ -1229,6 +1232,11 @@ function renderSettingsView() {
   }
   aboutCard.append(aboutH2, legend);
   view.appendChild(aboutCard);
+
+  const versionNote = document.createElement('p');
+  versionNote.className = 'app-version';
+  versionNote.textContent = `App version ${BUILD}`;
+  view.appendChild(versionNote);
 }
 
 // =========================================================================

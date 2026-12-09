@@ -1126,6 +1126,13 @@ input[type="range"] {
 .lens-legend strong { color: var(--ink); }
 .lens-legend span { color: var(--muted); display: block; font-size: 13px; }
 
+.app-version {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  padding: 2px 0 8px;
+}
+
 /* Toast */
 .toast {
   position: fixed;
