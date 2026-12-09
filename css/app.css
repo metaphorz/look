@@ -263,6 +263,12 @@ input[type="range"] {
   display: block;
 }
 
+.stage-video {
+  transform: scale(var(--digital-zoom, 1));
+  transform-origin: center center;
+  will-change: transform;
+}
+
 .stage-tap {
   position: absolute;
   inset: 0;
@@ -270,54 +276,54 @@ input[type="range"] {
   background: transparent;
   border: 0;
   padding: 0;
-  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-/* Focus Reticle */
-.focus-reticle {
-  position: absolute;
-  left: calc(var(--focus-x, 50) * 1%);
-  top: calc(var(--focus-y, 50) * 1%);
-  width: 68px;
-  height: 68px;
-  transform: translate(-50%, -50%);
-  z-index: 6;
+.stage[data-mode="frozen"] .stage-tap {
   pointer-events: none;
 }
 
-.reticle-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2.5px solid var(--gold);
-  box-shadow: 0 0 0 2px rgba(12, 23, 19, 0.55), 0 0 18px rgba(240, 182, 74, 0.5);
-  animation: reticle-lock 360ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.focus-reticle.scanning .reticle-ring {
-  animation: reticle-pulse 1.15s ease-in-out infinite;
-}
-
-.reticle-dot {
+/* Live zoom readout pill (tap to reset back to 1x) */
+.zoom-badge {
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--gold);
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 0 2px rgba(12, 23, 19, 0.7);
+  bottom: 148px;
+  transform: translateX(-50%);
+  z-index: 9;
+  border: 1px solid rgba(240, 182, 74, 0.7);
+  background: rgba(12, 23, 19, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--gold);
+  border-radius: 999px;
+  padding: 5px 13px;
+  font: 700 13px var(--sans);
+  letter-spacing: 0.02em;
 }
 
-@keyframes reticle-lock {
-  0% { transform: scale(1.6); opacity: 0.25; }
-  100% { transform: scale(1); opacity: 1; }
+/* Labeled Save pill next to Read Aloud */
+.save-pill {
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--green);
+  font: 600 14px var(--sans);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
-@keyframes reticle-pulse {
-  0%, 100% { transform: scale(0.94); opacity: 0.95; }
-  50% { transform: scale(1.12); opacity: 0.5; }
+.save-pill svg { width: 17px; height: 17px; }
+.save-pill[aria-pressed="true"] {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
 }
 
 /* Top Floating HUD */

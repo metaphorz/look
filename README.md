@@ -6,8 +6,8 @@ Built in the spirit of Preserve Walks: plain HTML, CSS, and ES modules with no b
 
 ## How timing stays fast
 
-1. **Freeze & Focus**: Tap anywhere on the live camera (or the shutter button) to lock onto that exact spot, passing the tapped coordinates to the vision model.
-2. **Stage 1 — Streaming Glance (~1–2s)**: Sends a compact frame (`576px` default, configurable in Settings) to a fast vision model via OpenRouter with `stream: true`, emitting the subject title and each lens hook line-by-line so cards appear as soon as each line arrives.
+1. **Pinch to Zoom & Freeze**: Pinch in or out on the live camera until the subject fills the view, then tap anywhere on the screen or press the round shutter button to freeze that exact zoomed crop and start the AI.
+2. **Stage 1 — Streaming Glance (~1–1.6s)**: Sends the compact framed image (`576px` default, configurable in Settings) to a fast vision model via OpenRouter with `stream: true` and latency routing, emitting the subject title and each lens hook line-by-line so cards appear as soon as each line arrives.
 3. **Stage 2 — On-Demand Deep Dive**: Rich two-paragraph explorations and clickable follow-up threads only run when you tap a lens card, streaming word-by-word and caching locally on the capture.
 
 ## Local preview

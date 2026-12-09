@@ -24,12 +24,13 @@ import {
   streamDemoFollowUp,
 } from './ai.js';
 import {
+  MAX_ZOOM,
   startCamera,
   stopCamera,
+  applyZoom,
   captureVideoFrame,
   loadImageFile,
   resizeDataUrl,
-  mapTapToFocus,
   makeDemoScene,
 } from './camera.js';
 import {
@@ -49,12 +50,16 @@ const state = {
   lensSetId: settings.get('lensSetId', DEFAULT_LENS_SET_ID),
   facingMode: 'environment',
   stream: null,
+  track: null,
+  hwZoom: null,
+  zoom: 1,
+  digitalZoom: 1,
   cameraReady: false,
   mode: 'live', // 'live' | 'frozen'
   coords: null,
 
   // Active frozen capture
-  capture: null, // { id, displayUrl, aiUrl, width, height, focus: { x, y, uiX, uiY }, demo, createdAt, bySet: { [setId]: { subject, hooks, dives, elapsedMs } }, saved }
+  capture: null, // { id, displayUrl, aiUrl, width, height, zoom, demo, createdAt, bySet: { [setId]: { subject, hooks, dives, elapsedMs } }, saved }
   glanceAbort: null,
   diveAbort: null,
   activeDive: null, // { lensSetId, lensKey }
@@ -75,8 +80,8 @@ const els = {
   stage: $('stage'),
   video: $('camera-video'),
   frozenImg: $('frozen-img'),
-  reticle: $('focus-reticle'),
   stageTap: $('stage-tap'),
+  zoomBadge: $('zoom-badge'),
   fallback: $('camera-fallback'),
   fallbackMsg: $('camera-fallback-msg'),
   retryCameraBtn: $('retry-camera-btn'),
@@ -92,6 +97,7 @@ const els = {
   flipBtn: $('flip-btn'),
   frozenControls: $('frozen-controls'),
   resumeBtn: $('resume-btn'),
+  frozenPhotoBtn: $('frozen-photo-btn'),
   photoInput: $('photo-input'),
 
   glancePanel: $('glance-panel'),
@@ -100,6 +106,7 @@ const els = {
   glanceSubject: $('glance-subject'),
   readGlanceBtn: $('read-glance-btn'),
   saveLookingBtn: $('save-looking-btn'),
+  saveLookingLabel: $('save-looking-label'),
   glanceError: $('glance-error'),
   lensCards: $('lens-cards'),
 
@@ -111,7 +118,6 @@ const els = {
   diveSiblings: $('dive-siblings'),
   diveBody: $('dive-body'),
   diveThumb: $('dive-thumb'),
-  diveThumbDot: $('dive-thumb-dot'),
   diveHook: $('dive-hook'),
   diveContent: $('dive-content'),
   diveThreads: $('dive-threads'),
@@ -217,20 +223,64 @@ function selectLensSet(setId) {
 }
 
 // =========================================================================
-// CAMERA LIFECYCLE
+// CAMERA LIFECYCLE & PINCH ZOOM
 // =========================================================================
+let zoomRaf = 0;
+let pendingZoom = null;
+
+function updateZoomBadge() {
+  if (state.mode !== 'live' || !state.cameraReady || state.zoom <= 1.03) {
+    els.zoomBadge.hidden = true;
+    return;
+  }
+  els.zoomBadge.textContent = `${state.zoom.toFixed(1)}×`;
+  els.zoomBadge.hidden = false;
+}
+
+function setLiveZoom(nextZoom) {
+  const target = Math.max(1, Math.min(MAX_ZOOM, nextZoom));
+  state.zoom = target;
+  pendingZoom = target;
+  updateZoomBadge();
+  if (zoomRaf) return;
+  zoomRaf = requestAnimationFrame(async () => {
+    zoomRaf = 0;
+    const z = pendingZoom;
+    pendingZoom = null;
+    if (z === null || !state.cameraReady) return;
+    const res = await applyZoom({
+      track: state.track,
+      hwZoom: state.hwZoom,
+      video: els.video,
+      totalZoom: z,
+    });
+    state.zoom = res.totalZoom;
+    state.digitalZoom = res.digitalZoom;
+    updateZoomBadge();
+  });
+}
+
 async function bootCamera() {
   if (state.tab !== 'lens' || state.mode !== 'live') return;
   stopCamera(els.video, state.stream);
   state.stream = null;
+  state.track = null;
+  state.hwZoom = null;
+  state.zoom = 1;
+  state.digitalZoom = 1;
   state.cameraReady = false;
   els.fallback.hidden = true;
+  els.zoomBadge.hidden = true;
   try {
-    state.stream = await startCamera(els.video, state.facingMode);
+    const cam = await startCamera(els.video, state.facingMode);
+    state.stream = cam.stream;
+    state.track = cam.track;
+    state.hwZoom = cam.hwZoom;
     state.cameraReady = true;
     els.fallback.hidden = true;
     els.liveHint.hidden = false;
     els.cameraDock.hidden = false;
+    updateZoomBadge();
   } catch (err) {
     state.cameraReady = false;
     els.fallbackMsg.textContent = err?.name === 'NotAllowedError'
@@ -239,23 +289,25 @@ async function bootCamera() {
     els.fallback.hidden = false;
     els.liveHint.hidden = true;
     els.cameraDock.hidden = true;
+    els.zoomBadge.hidden = true;
   }
 }
 
 function pauseCameraStream() {
   stopCamera(els.video, state.stream);
   state.stream = null;
+  state.track = null;
+  state.hwZoom = null;
   state.cameraReady = false;
+  els.zoomBadge.hidden = true;
 }
 
 // =========================================================================
-// FREEZE & FOCUS FLOW
+// ZOOM-TO-FRAME & FREEZE FLOW
 // =========================================================================
-function placeReticle(uiX, uiY, scanning = false) {
-  els.reticle.style.setProperty('--focus-x', uiX.toFixed(2));
-  els.reticle.style.setProperty('--focus-y', uiY.toFixed(2));
-  els.reticle.classList.toggle('scanning', scanning);
-  els.reticle.hidden = false;
+function setSaveButtonState(saved) {
+  els.saveLookingBtn.setAttribute('aria-pressed', String(Boolean(saved)));
+  els.saveLookingLabel.textContent = saved ? 'Saved' : 'Save';
 }
 
 function setMode(mode) {
@@ -270,7 +322,6 @@ function setMode(mode) {
     els.frozenImg.hidden = true;
     els.frozenImg.removeAttribute('src');
     els.video.hidden = false;
-    els.reticle.hidden = true;
     els.frozenControls.hidden = true;
     els.glancePanel.hidden = true;
     els.liveHint.hidden = !state.cameraReady;
@@ -282,20 +333,21 @@ function setMode(mode) {
     els.fallback.hidden = true;
     els.liveHint.hidden = true;
     els.cameraDock.hidden = true;
+    els.zoomBadge.hidden = true;
     els.frozenImg.hidden = false;
     els.frozenControls.hidden = false;
     els.glancePanel.hidden = false;
   }
 }
 
-function startFrozenCapture({ displayUrl, aiUrl, width, height, focus, demo = false }) {
+function startFrozenCapture({ displayUrl, aiUrl, width, height, zoom = 1, demo = false }) {
   state.capture = {
     id: (crypto.randomUUID ? crypto.randomUUID() : `look-${Date.now()}`),
     displayUrl,
     aiUrl,
     width,
     height,
-    focus,
+    zoom,
     demo,
     createdAt: Date.now(),
     bySet: {},
@@ -303,61 +355,24 @@ function startFrozenCapture({ displayUrl, aiUrl, width, height, focus, demo = fa
   };
   els.frozenImg.src = displayUrl;
   setMode('frozen');
-  placeReticle(focus.uiX, focus.uiY, true);
   runGlanceForCapture(state.lensSetId);
 }
 
-function handleStageTap(event) {
-  if (state.mode === 'live') {
-    if (!state.cameraReady || !els.video.videoWidth) return;
-    const focus = mapTapToFocus(
-      event.clientX,
-      event.clientY,
-      els.stage,
-      els.video.videoWidth,
-      els.video.videoHeight,
-    );
-    try {
-      const frame = captureVideoFrame(els.video, getImageMaxEdge());
-      startFrozenCapture({ ...frame, focus, demo: false });
-    } catch (err) {
-      showToast(err.message || 'Could not capture camera frame.');
-    }
-    return;
-  }
-
-  // Already frozen: tapping a different spot on the frozen photo refocuses AI on that spot!
-  if (state.mode === 'frozen' && state.capture) {
-    const focus = mapTapToFocus(
-      event.clientX,
-      event.clientY,
-      els.stage,
-      state.capture.width,
-      state.capture.height,
-    );
-    state.capture.focus = focus;
-    state.capture.bySet = {};
-    state.capture.saved = false;
-    placeReticle(focus.uiX, focus.uiY, true);
-    showToast('Refocusing on tapped spot…', 1500);
-    runGlanceForCapture(state.lensSetId);
-  }
-}
-
-function handleShutter() {
+function freezeCurrentView() {
+  if (state.mode !== 'live') return;
   if (!state.cameraReady || !els.video.videoWidth) {
     els.photoInput.click();
     return;
   }
   try {
-    const frame = captureVideoFrame(els.video, getImageMaxEdge());
-    startFrozenCapture({
-      ...frame,
-      focus: { x: 50, y: 50, uiX: 50, uiY: 50 },
-      demo: false,
+    const frame = captureVideoFrame(els.video, {
+      maxEdge: getImageMaxEdge(),
+      digitalZoom: state.digitalZoom,
+      stageEl: els.stage,
     });
+    startFrozenCapture({ ...frame, zoom: state.zoom, demo: false });
   } catch (err) {
-    showToast(err.message || 'Could not capture frame.');
+    showToast(err.message || 'Could not capture camera frame.');
   }
 }
 
@@ -365,11 +380,7 @@ async function handlePhotoSelected(file) {
   if (!file) return;
   try {
     const frame = await loadImageFile(file, getImageMaxEdge());
-    startFrozenCapture({
-      ...frame,
-      focus: { x: 50, y: 50, uiX: 50, uiY: 50 },
-      demo: false,
-    });
+    startFrozenCapture({ ...frame, zoom: 1, demo: false });
   } catch (err) {
     showToast(err.message || 'Could not read photo.');
   }
@@ -377,11 +388,7 @@ async function handlePhotoSelected(file) {
 
 function launchDemoScene() {
   const frame = makeDemoScene();
-  startFrozenCapture({
-    ...frame,
-    focus: { x: 52, y: 46, uiX: 52, uiY: 46 },
-    demo: true,
-  });
+  startFrozenCapture({ ...frame, zoom: 1, demo: true });
 }
 
 // =========================================================================
@@ -413,7 +420,7 @@ function renderGlanceSkeleton(set) {
   els.glanceSubject.textContent = 'Looking closely…';
   els.glanceError.hidden = true;
   els.glanceError.textContent = '';
-  els.saveLookingBtn.setAttribute('aria-pressed', String(Boolean(state.capture?.saved)));
+  setSaveButtonState(Boolean(state.capture?.saved));
   els.lensCards.replaceChildren();
 
   for (const lens of set.lenses) {
@@ -489,7 +496,6 @@ function renderGlanceFromState() {
   const set = getLensSet(state.lensSetId);
   const bucket = getSetBucket(state.lensSetId);
   renderGlanceSkeleton(set);
-  els.reticle.classList.remove('scanning');
   if (!bucket) return;
 
   els.glanceSubject.textContent = bucket.subject || 'Focused scene';
@@ -517,7 +523,6 @@ async function runGlanceForCapture(setId) {
   bucket.elapsedMs = null;
 
   renderGlanceSkeleton(set);
-  els.reticle.classList.add('scanning');
 
   const t0 = performance.now();
   let firstTokenShown = false;
@@ -534,7 +539,7 @@ async function runGlanceForCapture(setId) {
     const runner = useDemo ? streamDemoGlance : streamGlance;
     const result = await runner({
       photo: state.capture.aiUrl,
-      focus: state.capture.focus,
+      zoom: state.capture.zoom,
       lensSetId: setId,
       coords: state.coords,
       signal: controller.signal,
@@ -557,7 +562,6 @@ async function runGlanceForCapture(setId) {
     els.glanceSubject.textContent = bucket.subject;
     bucket.elapsedMs = Math.round(performance.now() - t0);
     els.glanceTiming.textContent = `${(bucket.elapsedMs / 1000).toFixed(1)}s`;
-    els.reticle.classList.remove('scanning');
 
     // Fill any lens card the model happened to skip so none stays stuck on shimmer.
     for (const lens of set.lenses) {
@@ -573,7 +577,6 @@ async function runGlanceForCapture(setId) {
     }
   } catch (err) {
     if (err?.name === 'AbortError') return;
-    els.reticle.classList.remove('scanning');
     els.glanceTiming.textContent = '';
     els.glanceSubject.textContent = 'Could not read scene';
     els.glanceError.textContent = err?.message || 'OpenRouter request failed.';
@@ -684,8 +687,6 @@ function openDeepDive(setId, lensKey) {
   els.diveTitle.textContent = lens.name;
   els.diveSubject.textContent = bucket.subject || 'Focused scene';
   els.diveThumb.src = state.capture.displayUrl;
-  els.diveThumbDot.style.setProperty('--focus-x', state.capture.focus.x.toFixed(1));
-  els.diveThumbDot.style.setProperty('--focus-y', state.capture.focus.y.toFixed(1));
   els.diveHook.textContent = bucket.hooks[lensKey] || lens.brief;
   els.diveAskInput.value = '';
   els.diveBody.scrollTop = 0;
@@ -715,7 +716,7 @@ function openDeepDive(setId, lensKey) {
   const runner = state.capture.demo ? streamDemoDeepDive : streamDeepDive;
   runner({
     photo: state.capture.aiUrl,
-    focus: state.capture.focus,
+    zoom: state.capture.zoom,
     subject: bucket.subject || 'this scene',
     lensSetId: setId,
     lensKey,
@@ -836,7 +837,7 @@ async function persistIfSaved() {
       aiUrl: state.capture.aiUrl,
       width: state.capture.width,
       height: state.capture.height,
-      focus: state.capture.focus,
+      zoom: state.capture.zoom || 1,
       demo: Boolean(state.capture.demo),
       createdAt: state.capture.createdAt,
       lastLensSetId: state.lensSetId,
@@ -852,13 +853,13 @@ async function toggleSaveCurrentLooking() {
   if (state.capture.saved) {
     await deleteJournalEntry(state.capture.id);
     state.capture.saved = false;
-    els.saveLookingBtn.setAttribute('aria-pressed', 'false');
+    setSaveButtonState(false);
     showToast('Removed from Journal');
     return;
   }
   state.capture.saved = true;
   await persistIfSaved();
-  els.saveLookingBtn.setAttribute('aria-pressed', 'true');
+  setSaveButtonState(true);
   showToast('Saved to Field Journal');
 }
 
@@ -999,7 +1000,6 @@ async function reopenJournalEntry(entry) {
   els.frozenImg.src = state.capture.displayUrl;
   switchTab('lens');
   setMode('frozen');
-  placeReticle(state.capture.focus?.uiX ?? 50, state.capture.focus?.uiY ?? 50, false);
   renderGlanceFromState();
 }
 
@@ -1280,14 +1280,105 @@ function wireDialogFallbacks() {
   });
 }
 
+function wirePinchAndTap() {
+  const el = els.stageTap;
+  let pinching = false;
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  let lastPinchEndAt = 0;
+  let touchStartPt = null;
+  let touchMoved = false;
+
+  const distBetween = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+  el.addEventListener('touchstart', (e) => {
+    if (state.mode !== 'live' || !state.cameraReady) return;
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      pinching = true;
+      touchStartPt = null;
+      pinchStartDist = Math.max(10, distBetween(e.touches[0], e.touches[1]));
+      pinchStartZoom = state.zoom;
+    } else if (e.touches.length === 1 && !pinching) {
+      touchStartPt = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      touchMoved = false;
+    }
+  }, { passive: false });
+
+  el.addEventListener('touchmove', (e) => {
+    if (state.mode !== 'live' || !state.cameraReady) return;
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      if (!pinching) {
+        pinching = true;
+        pinchStartDist = Math.max(10, distBetween(e.touches[0], e.touches[1]));
+        pinchStartZoom = state.zoom;
+      }
+      const d = distBetween(e.touches[0], e.touches[1]);
+      setLiveZoom(pinchStartZoom * (d / pinchStartDist));
+    } else if (e.touches.length === 1 && touchStartPt) {
+      const dx = e.touches[0].clientX - touchStartPt.x;
+      const dy = e.touches[0].clientY - touchStartPt.y;
+      if (Math.hypot(dx, dy) > 14) touchMoved = true;
+    }
+  }, { passive: false });
+
+  el.addEventListener('touchend', (e) => {
+    if (pinching) {
+      lastPinchEndAt = Date.now();
+      if (e.touches.length === 0) pinching = false;
+      touchStartPt = null;
+      return;
+    }
+    if (e.touches.length === 0 && touchStartPt && !touchMoved && Date.now() - lastPinchEndAt > 320) {
+      // Prevent synthetic click from firing a second time after touch tap.
+      e.preventDefault();
+      touchStartPt = null;
+      freezeCurrentView();
+    }
+  }, { passive: false });
+
+  el.addEventListener('touchcancel', () => {
+    pinching = false;
+    touchStartPt = null;
+    lastPinchEndAt = Date.now();
+  });
+
+  // Prevent iOS Safari native page pinch-zoom while pinching on the camera surface.
+  el.addEventListener('gesturestart', (e) => e.preventDefault());
+  el.addEventListener('gesturechange', (e) => e.preventDefault());
+
+  // Desktop click & trackpad/wheel zoom support.
+  el.addEventListener('click', () => {
+    if (Date.now() - lastPinchEndAt < 350) return;
+    freezeCurrentView();
+  });
+
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      freezeCurrentView();
+    }
+  });
+
+  el.addEventListener('wheel', (e) => {
+    if (state.mode !== 'live' || !state.cameraReady) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    setLiveZoom(state.zoom * factor);
+  }, { passive: false });
+}
+
 function wireEvents() {
   els.tabButtons.forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  els.stageTap.addEventListener('click', handleStageTap);
-  els.shutterBtn.addEventListener('click', handleShutter);
+  wirePinchAndTap();
+  els.shutterBtn.addEventListener('click', freezeCurrentView);
+  els.zoomBadge.addEventListener('click', () => setLiveZoom(1));
   els.albumBtn.addEventListener('click', () => els.photoInput.click());
+  els.frozenPhotoBtn.addEventListener('click', () => els.photoInput.click());
   els.fallbackAlbumBtn.addEventListener('click', () => els.photoInput.click());
   els.retryCameraBtn.addEventListener('click', () => bootCamera());
   els.fallbackDemoBtn.addEventListener('click', launchDemoScene);

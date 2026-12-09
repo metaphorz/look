@@ -21,18 +21,15 @@
     <section id="view-lens" class="view lens-view" aria-label="Camera lens">
       <div id="stage" class="stage" data-mode="live">
         <!-- Live viewfinder -->
-        <video id="camera-video" class="stage-media" playsinline muted autoplay aria-hidden="true"></video>
+        <video id="camera-video" class="stage-media stage-video" playsinline muted autoplay aria-hidden="true"></video>
         <!-- Frozen captured frame -->
         <img id="frozen-img" class="stage-media" alt="Frozen camera frame" hidden>
 
-        <!-- Focus reticle (positioned via --focus-x / --focus-y) -->
-        <div id="focus-reticle" class="focus-reticle" hidden aria-hidden="true">
-          <span class="reticle-ring"></span>
-          <span class="reticle-dot"></span>
-        </div>
+        <!-- Pinch-to-zoom & tap-to-freeze surface -->
+        <div id="stage-tap" class="stage-tap" role="button" tabindex="0" aria-label="Pinch to zoom, or tap to freeze this view and start AI"></div>
 
-        <!-- Tap target overlay for freeze-and-focus -->
-        <button id="stage-tap" class="stage-tap" type="button" aria-label="Tap anywhere on the scene to freeze and focus on that spot"></button>
+        <!-- Subtle zoom readout badge (shown while zoomed in; tap to reset to 1x) -->
+        <button id="zoom-badge" class="zoom-badge" type="button" aria-label="Reset zoom to 1x" hidden>1.0×</button>
 
         <!-- Camera fallback when permission denied / no camera / desktop -->
         <div id="camera-fallback" class="camera-fallback" hidden>
@@ -61,7 +58,7 @@
 
         <!-- Hint pill while live -->
         <div id="live-hint" class="live-hint" aria-live="polite">
-          Tap anywhere on the scene to freeze &amp; focus
+          Pinch to zoom · Tap screen or shutter to Look
         </div>
 
         <!-- Live mode bottom shutter dock -->
@@ -85,7 +82,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L8 6l4 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
             Live Camera
           </button>
-          <button id="refocus-tip" class="hud-pill ghost" type="button" tabindex="-1" aria-hidden="true">Tap photo to refocus</button>
+          <button id="frozen-photo-btn" class="hud-pill" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm2 0v9.5l3.5-3.5 3 3 2.5-2.5L18 14.5V5H6zm2.5 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg>
+            Photo
+          </button>
         </div>
       </div>
 
@@ -104,8 +104,9 @@
               <svg class="ic-speak" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
               <svg class="ic-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
             </button>
-            <button id="save-looking-btn" class="icon-btn" type="button" aria-label="Save to journal" aria-pressed="false">
+            <button id="save-looking-btn" class="save-pill" type="button" aria-label="Save to journal" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+              <span id="save-looking-label">Save</span>
             </button>
           </div>
         </div>
@@ -171,7 +172,6 @@
         <div class="dive-hook-row">
           <div class="dive-thumb-wrap">
             <img id="dive-thumb" class="dive-thumb" alt="Captured subject" width="76" height="76">
-            <span id="dive-thumb-dot" class="dive-thumb-dot" aria-hidden="true"></span>
           </div>
           <p id="dive-hook" class="dive-hook"></p>
         </div>

@@ -28,14 +28,11 @@ export const getApiKey = () => (settings.get('apiKey', '') || '').trim();
 export const getGlanceModel = () => settings.get('glanceModel', DEFAULT_GLANCE_MODEL);
 export const getDiveModel = () => settings.get('diveModel', DEFAULT_DIVE_MODEL);
 
-function describeFocus(focus) {
-  if (!focus) return 'Focus on the primary subject in the center of the frame.';
-  const x = Math.round(focus.x);
-  const y = Math.round(focus.y);
-  const horiz = x < 34 ? 'left' : x > 66 ? 'right' : 'center';
-  const vert = y < 34 ? 'top' : y > 66 ? 'bottom' : 'middle';
-  const region = horiz === 'center' && vert === 'middle' ? 'center' : `${vert}-${horiz}`;
-  return `The viewer tapped directly at (${x}% from left, ${y}% from top — ${region} of the image). Focus specifically on what is at that tapped point.`;
+function describeFrame(zoom) {
+  if (zoom && zoom > 1.15) {
+    return `The viewer zoomed in (${zoom.toFixed(1)}x) to tightly frame the exact subject they want to inspect.`;
+  }
+  return 'The viewer framed this exact view to look closely at its main subject.';
 }
 
 function describeContext(coords) {
@@ -62,6 +59,7 @@ function buildRequestPayload({ model, messages, maxTokens }) {
     max_tokens: maxTokens,
     temperature: 0.6,
     stream: true,
+    provider: { sort: 'latency' },
     messages,
   };
   if (model === 'anthropic/claude-haiku-5.5') {
@@ -155,7 +153,7 @@ export async function testKey(key) {
 // =========================================================================
 export async function streamGlance({
   photo,
-  focus,
+  zoom,
   lensSetId,
   coords,
   signal,
@@ -173,7 +171,7 @@ export async function streamGlance({
 
   const prompt = [
     'You are Look, a perceptive real-world lens guide helping a curious viewer see everyday reality more deeply.',
-    describeFocus(focus),
+    describeFrame(zoom),
     describeContext(coords),
     '',
     `View the scene through the "${set.name}" lens set:`,
@@ -266,7 +264,7 @@ function splitDiveOutput(raw) {
 
 export async function streamDeepDive({
   photo,
-  focus,
+  zoom,
   subject,
   lensSetId,
   lensKey,
@@ -278,7 +276,7 @@ export async function streamDeepDive({
   const lens = getLens(lensSetId, lensKey);
   const prompt = [
     `You are Look, deepening a viewer's understanding of "${subject}" through the ${lens.name} lens.`,
-    describeFocus(focus),
+    describeFrame(zoom),
     describeContext(coords),
     hook ? `Initial glance observation: "${hook}"` : '',
     '',
