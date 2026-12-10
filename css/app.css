@@ -943,6 +943,79 @@ input[type="range"] {
   animation: blink 0.9s steps(1) infinite;
 }
 
+/* KaTeX math blocks and inline formulas */
+.math-block {
+  margin: 4px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  text-align: center;
+}
+
+.math-inline .katex {
+  font-size: 1.03em;
+}
+
+.math-fallback {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+  color: var(--green);
+}
+
+/* Inline schematic SVG diagrams */
+.dive-diagram {
+  margin: 2px 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dive-diagram-canvas {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.diagram-svg {
+  width: 100%;
+  max-width: 380px;
+  height: auto;
+  display: block;
+}
+
+.dive-diagram-caption {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.dive-diagram-action {
+  display: flex;
+}
+
+.diagram-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--lens-color, var(--green));
+  background: var(--card);
+  color: var(--lens-color, var(--green));
+  font: 600 14px var(--sans);
+}
+
+.diagram-btn svg { width: 18px; height: 18px; }
+.diagram-btn:disabled { opacity: 0.55; cursor: progress; }
+
 @keyframes blink {
   50% { opacity: 0; }
 }

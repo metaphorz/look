@@ -13,7 +13,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css" crossorigin="anonymous">
   <link rel="stylesheet" href="css/app.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
   <main id="views">
@@ -177,6 +179,18 @@
         </div>
 
         <div id="dive-content" class="dive-content" aria-live="polite"></div>
+
+        <figure id="dive-diagram" class="dive-diagram" hidden>
+          <div id="dive-diagram-canvas" class="dive-diagram-canvas"></div>
+          <figcaption id="dive-diagram-caption" class="dive-diagram-caption"></figcaption>
+        </figure>
+
+        <div id="dive-diagram-action" class="dive-diagram-action" hidden>
+          <button id="sketch-diagram-btn" class="diagram-btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M5 16l4-8 4 5 3-6 3 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="sketch-diagram-label">Sketch Diagram</span>
+          </button>
+        </div>
 
         <div id="dive-threads" class="dive-threads" hidden>
           <h2 class="threads-label">Follow a thread</h2>

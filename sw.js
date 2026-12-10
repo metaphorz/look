@@ -1,5 +1,5 @@
 // Bump VERSION whenever the cached app shell files change.
-const VERSION = 'v7';
+const VERSION = 'v9';
 const PREFIX = 'look-';
 const APP_CACHE = `${PREFIX}app-${VERSION}`;
 
@@ -12,6 +12,7 @@ const APP_FILES = [
   'js/lenses.js',
   'js/ai.js',
   'js/camera.js',
+  'js/render.js',
   'js/speech.js',
   'js/store.js',
   'icons/icon-180.png',

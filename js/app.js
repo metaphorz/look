@@ -2,7 +2,7 @@
 // Plain ES modules, zero build step, mobile-first PWA.
 
 // Bump BUILD (and VERSION in sw.js) on every published update.
-const BUILD = '2026-12-08c';
+const BUILD = '2026-12-10b';
 
 import { LENS_SETS, DEFAULT_LENS_SET_ID, getLensSet, getLens } from './lenses.js';
 import {
@@ -21,11 +21,18 @@ import {
   testKey,
   streamGlance,
   streamDeepDive,
+  streamDiagram,
   streamFollowUp,
   streamDemoGlance,
   streamDemoDeepDive,
+  streamDemoDiagram,
   streamDemoFollowUp,
 } from './ai.js';
+import {
+  renderRichProse,
+  appendInlineMath,
+  buildSafeSvg,
+} from './render.js';
 import {
   MAX_ZOOM,
   startCamera,
@@ -123,6 +130,12 @@ const els = {
   diveThumb: $('dive-thumb'),
   diveHook: $('dive-hook'),
   diveContent: $('dive-content'),
+  diveDiagram: $('dive-diagram'),
+  diveDiagramCanvas: $('dive-diagram-canvas'),
+  diveDiagramCaption: $('dive-diagram-caption'),
+  diveDiagramAction: $('dive-diagram-action'),
+  sketchDiagramBtn: $('sketch-diagram-btn'),
+  sketchDiagramLabel: $('sketch-diagram-label'),
   diveThreads: $('dive-threads'),
   diveThreadPills: $('dive-thread-pills'),
   diveFollowups: $('dive-followups'),
@@ -151,24 +164,7 @@ function getImageMaxEdge() {
 }
 
 function renderParagraphs(container, text, streaming = false) {
-  container.replaceChildren();
-  const paragraphs = String(text || '')
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (!paragraphs.length && streaming) {
-    const p = document.createElement('p');
-    p.className = 'streaming-cursor';
-    p.textContent = 'Looking deeper';
-    container.appendChild(p);
-    return;
-  }
-  paragraphs.forEach((para, idx) => {
-    const p = document.createElement('p');
-    p.textContent = para;
-    if (streaming && idx === paragraphs.length - 1) p.classList.add('streaming-cursor');
-    container.appendChild(p);
-  });
+  renderRichProse(container, text, streaming);
 }
 
 function refreshKeyBadge() {
@@ -492,7 +488,8 @@ function updateLensCard(lensKey, hookText, hasCachedDive = false) {
   }
 
   const hookEl = btn.querySelector('.lens-card-hook');
-  hookEl.textContent = hookText;
+  hookEl.replaceChildren();
+  appendInlineMath(hookEl, hookText);
 }
 
 function renderGlanceFromState() {
@@ -607,7 +604,7 @@ function readCurrentGlance() {
       .filter((l) => bucket.hooks[l.key])
       .map((l) => `${l.name}: ${bucket.hooks[l.key]}`),
   ];
-  speakText('glance', lines.join(' '));
+  speakText('glance', lines.join(' '), { onError: (msg) => showToast(msg, 3500) });
 }
 
 // =========================================================================
@@ -674,6 +671,33 @@ function renderFollowUps(followups) {
   }
 }
 
+function renderDiveDiagram({ svg = '', caption = '', streaming = false, showButton = false }) {
+  els.diveDiagramCanvas.replaceChildren();
+  if (svg) {
+    const cleanSvg = buildSafeSvg(svg);
+    if (cleanSvg) {
+      els.diveDiagramCanvas.appendChild(cleanSvg);
+      els.diveDiagramCaption.textContent = caption || '';
+      els.diveDiagramCaption.hidden = !caption;
+      els.diveDiagram.hidden = false;
+      els.diveDiagramAction.hidden = true;
+      return;
+    }
+  }
+  els.diveDiagram.hidden = true;
+  if (streaming) {
+    els.diveDiagramAction.hidden = false;
+    els.sketchDiagramBtn.disabled = true;
+    els.sketchDiagramLabel.textContent = 'Sketching diagram…';
+  } else if (showButton) {
+    els.diveDiagramAction.hidden = false;
+    els.sketchDiagramBtn.disabled = false;
+    els.sketchDiagramLabel.textContent = 'Sketch Diagram';
+  } else {
+    els.diveDiagramAction.hidden = true;
+  }
+}
+
 function openDeepDive(setId, lensKey) {
   if (!state.capture) return;
   abortDive();
@@ -690,7 +714,8 @@ function openDeepDive(setId, lensKey) {
   els.diveTitle.textContent = lens.name;
   els.diveSubject.textContent = bucket.subject || 'Focused scene';
   els.diveThumb.src = state.capture.displayUrl;
-  els.diveHook.textContent = bucket.hooks[lensKey] || lens.brief;
+  els.diveHook.replaceChildren();
+  appendInlineMath(els.diveHook, bucket.hooks[lensKey] || lens.brief);
   els.diveAskInput.value = '';
   els.diveBody.scrollTop = 0;
 
@@ -701,8 +726,14 @@ function openDeepDive(setId, lensKey) {
   }
 
   const cached = bucket.dives[lensKey];
+  state.streamingDiveProse = cached?.prose || '';
   if (cached?.prose) {
     renderParagraphs(els.diveContent, cached.prose, false);
+    renderDiveDiagram({
+      svg: cached.svg,
+      caption: cached.caption,
+      showButton: !cached.svg,
+    });
     renderDiveThreads(cached.threads);
     renderFollowUps(cached.followups);
     return;
@@ -710,6 +741,7 @@ function openDeepDive(setId, lensKey) {
 
   // Stream Stage 2 on demand!
   renderParagraphs(els.diveContent, '', true);
+  renderDiveDiagram({ showButton: false });
   renderDiveThreads([]);
   renderFollowUps([]);
 
@@ -726,9 +758,13 @@ function openDeepDive(setId, lensKey) {
     hook: bucket.hooks[lensKey] || '',
     coords: state.coords,
     signal: controller.signal,
-    onUpdate({ prose, threads }) {
+    onUpdate({ prose, svg, svgStreaming, caption, threads }) {
       if (controller.signal.aborted) return;
-      renderParagraphs(els.diveContent, prose, true);
+      state.streamingDiveProse = prose || '';
+      renderParagraphs(els.diveContent, prose, !svg && !svgStreaming);
+      if (svg || svgStreaming) {
+        renderDiveDiagram({ svg, caption, streaming: svgStreaming });
+      }
       if (threads?.length) renderDiveThreads(threads);
     },
   })
@@ -736,10 +772,17 @@ function openDeepDive(setId, lensKey) {
       if (controller.signal.aborted) return;
       bucket.dives[lensKey] = {
         prose: final.prose,
+        svg: final.svg || '',
+        caption: final.caption || '',
         threads: final.threads || [],
         followups: [],
       };
       renderParagraphs(els.diveContent, final.prose, false);
+      renderDiveDiagram({
+        svg: final.svg,
+        caption: final.caption,
+        showButton: !final.svg,
+      });
       renderDiveThreads(final.threads);
       updateLensCard(lensKey, bucket.hooks[lensKey] || lens.brief, true);
       persistIfSaved();
@@ -747,6 +790,7 @@ function openDeepDive(setId, lensKey) {
     .catch((err) => {
       if (err?.name === 'AbortError') return;
       els.diveContent.replaceChildren();
+      renderDiveDiagram({ showButton: false });
       const p = document.createElement('p');
       p.className = 'inline-error';
       p.textContent = err?.message || 'Could not load deep dive.';
@@ -755,6 +799,47 @@ function openDeepDive(setId, lensKey) {
     .finally(() => {
       if (state.diveAbort === controller) state.diveAbort = null;
     });
+}
+
+async function handleSketchDiagram() {
+  if (!state.capture || !state.activeDive) return;
+  const { lensSetId, lensKey } = state.activeDive;
+  const bucket = getSetBucket(lensSetId);
+  const dive = bucket.dives[lensKey] || { prose: bucket.hooks[lensKey] || '', threads: [], followups: [] };
+  bucket.dives[lensKey] = dive;
+
+  abortDive();
+  const controller = new AbortController();
+  state.diveAbort = controller;
+  renderDiveDiagram({ streaming: true });
+
+  try {
+    const runner = state.capture.demo ? streamDemoDiagram : streamDiagram;
+    const res = await runner({
+      photo: state.capture.aiUrl,
+      subject: bucket.subject || 'this scene',
+      lensSetId,
+      lensKey,
+      prose: dive.prose,
+      signal: controller.signal,
+    });
+    if (controller.signal.aborted) return;
+    if (res?.svg && buildSafeSvg(res.svg)) {
+      dive.svg = res.svg;
+      dive.caption = res.caption || '';
+      renderDiveDiagram({ svg: dive.svg, caption: dive.caption });
+      persistIfSaved();
+    } else {
+      renderDiveDiagram({ showButton: true });
+      showToast('Could not build a clean diagram for this view.');
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    renderDiveDiagram({ showButton: true });
+    showToast(err?.message || 'Could not sketch diagram.');
+  } finally {
+    if (state.diveAbort === controller) state.diveAbort = null;
+  }
 }
 
 async function runFollowUpQuestion(question) {
@@ -819,13 +904,13 @@ function readCurrentDive() {
   const dive = bucket.dives[lensKey];
   const parts = [
     `${lens.name}, ${bucket.subject || ''}.`,
-    dive?.prose || els.diveContent.textContent || bucket.hooks[lensKey] || '',
+    dive?.prose || state.streamingDiveProse || bucket.hooks[lensKey] || '',
   ];
   if (dive?.followups?.length) {
     const latest = dive.followups[dive.followups.length - 1];
     if (latest?.answer) parts.push(latest.answer);
   }
-  speakText(`dive:${lensSetId}:${lensKey}`, parts.join(' '));
+  speakText(`dive:${lensSetId}:${lensKey}`, parts.join(' '), { onError: (msg) => showToast(msg, 3500) });
 }
 
 // =========================================================================
@@ -1204,7 +1289,17 @@ function renderSettingsView() {
   });
   gpsRow.append(gpsText, gpsCheck);
 
-  audioCard.append(audioH2, rateLabel, autoRow, gpsRow);
+  const testVoiceBtn = document.createElement('button');
+  testVoiceBtn.type = 'button';
+  testVoiceBtn.className = 'btn';
+  testVoiceBtn.textContent = 'Test Voice';
+  testVoiceBtn.addEventListener('click', () => {
+    speakText('test-voice', 'Look voice is ready. Tap any lens card to explore and listen.', {
+      onError: (msg) => showToast(msg, 3500),
+    });
+  });
+
+  audioCard.append(audioH2, rateLabel, testVoiceBtn, autoRow, gpsRow);
   view.appendChild(audioCard);
 
   // 4. About LAMESH Card
@@ -1409,6 +1504,7 @@ function wireEvents() {
   els.readGlanceBtn.addEventListener('click', readCurrentGlance);
   els.saveLookingBtn.addEventListener('click', toggleSaveCurrentLooking);
   els.diveReadBtn.addEventListener('click', readCurrentDive);
+  els.sketchDiagramBtn.addEventListener('click', handleSketchDiagram);
 
   els.diveAskForm.addEventListener('submit', (e) => {
     e.preventDefault();

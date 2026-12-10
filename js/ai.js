@@ -241,23 +241,57 @@ export async function streamGlance({
 }
 
 // =========================================================================
-// STAGE 2: ON-DEMAND STREAMING DEEP DIVE + FOLLOW-UP THREADS
+// STAGE 2: ON-DEMAND STREAMING DEEP DIVE + LATEX + INLINE SVG + THREADS
 // =========================================================================
+const QUANT_LENSES = new Set(['Mathematics', 'Engineering', 'Science']);
+
 function splitDiveOutput(raw) {
-  const lines = raw.split('\n');
-  const bodyLines = [];
-  const threads = [];
-  for (const line of lines) {
-    const m = line.trim().match(/^NEXT\s*:\s*(.+)$/i);
-    if (m) {
-      const q = m[1].trim();
-      if (q) threads.push(q);
-    } else if (!/^NEXT\s*:?$/i.test(line.trim())) {
-      bodyLines.push(line);
+  let working = String(raw || '').replace(/```(?:svg|xml|html)?/gi, '');
+  let svg = '';
+  let svgStreaming = false;
+
+  const svgStart = working.indexOf('<svg');
+  if (svgStart >= 0) {
+    const svgEnd = working.indexOf('</svg>', svgStart);
+    if (svgEnd >= 0) {
+      svg = working.slice(svgStart, svgEnd + 6).trim();
+      working = `${working.slice(0, svgStart)}\n${working.slice(svgEnd + 6)}`;
+    } else {
+      svgStreaming = true;
+      working = working.slice(0, svgStart);
     }
   }
+
+  const lines = working.split('\n');
+  const bodyLines = [];
+  const threads = [];
+  let caption = '';
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const nextMatch = trimmed.match(/^NEXT\s*:\s*(.+)$/i);
+    if (nextMatch) {
+      const q = nextMatch[1].trim();
+      if (q) threads.push(q);
+      continue;
+    }
+    if (/^NEXT\s*:?$/i.test(trimmed)) continue;
+
+    const capMatch = trimmed.match(/^CAPTION\s*:\s*(.+)$/i);
+    if (capMatch) {
+      caption = capMatch[1].trim();
+      continue;
+    }
+    if (/^CAPTION\s*:?$/i.test(trimmed)) continue;
+
+    bodyLines.push(line);
+  }
+
   return {
     prose: bodyLines.join('\n').trim(),
+    svg,
+    svgStreaming,
+    caption,
     threads: threads.slice(0, 3),
   };
 }
@@ -274,6 +308,25 @@ export async function streamDeepDive({
   onUpdate,
 }) {
   const lens = getLens(lensSetId, lensKey);
+  const quant = QUANT_LENSES.has(lens.name);
+
+  const formatRules = [
+    '- Write 2 short, vivid, engaging paragraphs (about 110-160 words total) suitable for reading on a phone or listening aloud.',
+    '- No markdown headings, no bullet lists, no bold/italic asterisks—just clean prose paragraphs separated by a blank line.',
+    '- Ground your explanation directly in what is visible in the photo.',
+  ];
+
+  if (quant) {
+    formatRules.push(
+      '- When a genuine mathematical formula, ratio, or physical law illuminates what is visible, include crisp LaTeX using $...$ inline or $$...$$ on its own line (only when genuinely insightful).',
+      '- After the second paragraph, if a simple geometric or physical schematic helps explain what is visible, include ONE compact inline <svg viewBox="0 0 320 185" xmlns="http://www.w3.org/2000/svg">...</svg> (at most 18 clean vector shapes and short readable labels using font-size 11-13, colors #173f30, #1d4ed8, #b45309, #c2410c, #0f766e, ink #16241d, no markdown fences), followed by one line "CAPTION: <short 5-10 word diagram caption>".',
+    );
+  }
+
+  formatRules.push(
+    '- Finally, after a blank line, write exactly 3 clickable curiosity questions the viewer might want to explore next, each starting with "NEXT: " (under 12 words each).',
+  );
+
   const prompt = [
     `You are Look, deepening a viewer's understanding of "${subject}" through the ${lens.name} lens.`,
     describeFrame(zoom),
@@ -283,16 +336,13 @@ export async function streamDeepDive({
     lens.deepPrompt,
     '',
     'Format rules:',
-    '- Write 2 short, vivid, engaging paragraphs (about 110-160 words total) suitable for reading on a phone or listening aloud.',
-    '- No markdown headings, no bullet lists, no asterisks—just clean prose paragraphs separated by a blank line.',
-    '- Ground your explanation directly in what is visible in the photo.',
-    '- Then, after a blank line, write exactly 3 clickable curiosity questions the viewer might want to explore next, each starting with "NEXT: " (under 12 words each).',
+    ...formatRules,
   ].filter(Boolean).join('\n');
 
   let raw = '';
   await streamCompletion({
     model: getDiveModel(),
-    maxTokens: 650,
+    maxTokens: quant ? 1150 : 680,
     signal,
     messages: [{
       role: 'user',
@@ -312,6 +362,48 @@ export async function streamDeepDive({
   return final;
 }
 
+export async function streamDiagram({
+  photo,
+  subject,
+  lensSetId,
+  lensKey,
+  prose,
+  signal,
+}) {
+  const lens = getLens(lensSetId, lensKey);
+  const prompt = [
+    `Create ONE clean, minimalist educational schematic diagram as inline SVG for "${subject}" seen through the ${lens.name} lens.`,
+    prose ? `Context: ${prose}` : '',
+    '',
+    'Rules:',
+    '- Output ONLY a single <svg viewBox="0 0 320 190" xmlns="http://www.w3.org/2000/svg">...</svg> followed by one line "CAPTION: <5-10 word caption>".',
+    '- No markdown code fences, no extra prose.',
+    '- Use at most 20 crisp vector elements (lines, paths, circles, rects, polygons, arrows, short labels with font-size 11-13 and sans-serif font).',
+    '- Keep all elements comfortably inside the 320x190 viewBox with no overlapping labels.',
+    '- Use high-contrast colors on a light cream card: #173f30, #1d4ed8, #b45309, #c2410c, #0f766e, #6d28d9, and ink #16241d.',
+  ].filter(Boolean).join('\n');
+
+  let raw = '';
+  await streamCompletion({
+    model: getDiveModel(),
+    maxTokens: 900,
+    signal,
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'text', text: prompt },
+        { type: 'image_url', image_url: { url: photo } },
+      ],
+    }],
+    onDelta(delta) {
+      raw += delta;
+    },
+  });
+
+  const parsed = splitDiveOutput(raw);
+  return { svg: parsed.svg, caption: parsed.caption || `${lens.name} schematic of ${subject}` };
+}
+
 export async function streamFollowUp({
   photo,
   subject,
@@ -323,13 +415,16 @@ export async function streamFollowUp({
   onUpdate,
 }) {
   const lens = getLens(lensSetId, lensKey);
+  const quantNote = QUANT_LENSES.has(lens.name)
+    ? ' You may use concise inline $...$ or display $$...$$ LaTeX if an equation helps.'
+    : '';
   const prompt = [
     `The viewer is looking at "${subject}" through the ${lens.name} lens.`,
     `Earlier note: ${previousProse}`,
     '',
     `The viewer asks: "${question}"`,
     '',
-    'Answer in 1-2 crisp, illuminating paragraphs (80-130 words), plain prose with no markdown or bullet lists, tailored to what is visible and good to listen to aloud.',
+    `Answer in 1-2 crisp, illuminating paragraphs (80-130 words), plain prose with no markdown headings or bullet lists, tailored to what is visible and good to listen to aloud.${quantNote}`,
   ].join('\n');
 
   let raw = '';
@@ -384,7 +479,9 @@ const DEMO_DATA = {
         ],
       },
       M: {
-        prose: 'Look closely at how each limb divides into smaller limbs and twigs: the tree repeats a similar branching rule across scales, producing a natural fractal whose canopy fills space with an effective dimension around 2.4. That geometry balances maximum sunlight capture against wind drag.\n\nNotice also Leonardo da Vinci’s rule of trees: at most forks, the cross-sectional area of the parent branch roughly equals the sum of the cross-sectional areas of the daughter branches—an efficient vascular conservation law.',
+        prose: 'Look closely at how each limb divides into smaller limbs and twigs: the tree repeats a similar branching rule across scales, producing a natural fractal with dimension $D = \\frac{\\ln N}{\\ln(1/r)} \\approx 2.4$. That geometry balances maximum sunlight capture against wind drag.\n\nNotice also Leonardo da Vinci’s area-preserving rule of trees: at most forks, the cross-sectional area of the parent branch roughly equals the sum of its daughters:\n\n$$A_0 = A_1 + A_2 \\quad \\Longleftrightarrow \\quad d_0^2 \\approx d_1^2 + d_2^2$$',
+        svg: '<svg viewBox="0 0 320 185" xmlns="http://www.w3.org/2000/svg"><line x1="160" y1="165" x2="160" y2="102" stroke="#173f30" stroke-width="14" stroke-linecap="round"/><line x1="160" y1="104" x2="108" y2="54" stroke="#1d4ed8" stroke-width="10" stroke-linecap="round"/><line x1="160" y1="104" x2="216" y2="58" stroke="#1d4ed8" stroke-width="9.5" stroke-linecap="round"/><line x1="108" y1="54" x2="72" y2="26" stroke="#0f766e" stroke-width="6.5" stroke-linecap="round"/><line x1="108" y1="54" x2="122" y2="20" stroke="#0f766e" stroke-width="6.5" stroke-linecap="round"/><line x1="216" y1="58" x2="202" y2="22" stroke="#0f766e" stroke-width="6" stroke-linecap="round"/><line x1="216" y1="58" x2="254" y2="30" stroke="#0f766e" stroke-width="6" stroke-linecap="round"/><circle cx="160" cy="134" r="14" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="3 2"/><text x="182" y="138" font-size="12" font-family="sans-serif" fill="#16241d">d₀ (area A₀)</text><text x="64" y="80" font-size="12" font-family="sans-serif" fill="#1d4ed8">d₁ (A₁)</text><text x="218" y="84" font-size="12" font-family="sans-serif" fill="#1d4ed8">d₂ (A₂)</text><text x="160" y="179" text-anchor="middle" font-size="11.5" font-family="sans-serif" fill="#4d5c54">Area conserved across scales: A₀ ≈ A₁ + A₂</text></svg>',
+        caption: 'Leonardo’s area-preserving branching geometry across scales',
         threads: [
           'Does Leonardo’s area rule hold on storm-twisted oaks?',
           'How is fractal dimension measured from a tree silhouette?',
@@ -392,7 +489,9 @@ const DEMO_DATA = {
         ],
       },
       E: {
-        prose: 'Extending a multi-ton wooden arm forty feet sideways without snapping is a serious structural feat. Live oaks accomplish it with interlocking grain and reaction wood: the upper side of a horizontal limb grows dense tension wood that pulls like a suspension cable, while the lower side resists compression.\n\nWhen hurricane winds strike, the low, wide profile drops the tree’s center of gravity and sheds gust loads by flexing rather than acting like a rigid mast—allowing these trees to stand for centuries on barrier islands.',
+        prose: 'Extending a multi-ton wooden arm forty feet sideways without snapping creates an enormous bending moment at the trunk, $M = F \\cdot L$. Live oaks solve this cantilever problem with interlocking grain and reaction wood: the upper side of a horizontal limb grows dense tension wood that pulls like a suspension cable, while the lower side resists compression.\n\nWhen hurricane winds strike, the low, wide profile drops the tree’s center of gravity and sheds gust loads by flexing rather than acting like a rigid mast—allowing these trees to stand for centuries on barrier islands.',
+        svg: '<svg viewBox="0 0 320 185" xmlns="http://www.w3.org/2000/svg"><rect x="34" y="34" width="34" height="122" rx="6" fill="#173f30"/><path d="M 68 78 Q 165 72 276 88 L 276 106 Q 165 98 68 112 Z" fill="#b45309" fill-opacity="0.22" stroke="#16241d" stroke-width="2"/><line x1="86" y1="68" x2="215" y2="74" stroke="#1d4ed8" stroke-width="2.5" stroke-dasharray="5 3"/><text x="150" y="59" text-anchor="middle" font-size="11.5" font-family="sans-serif" font-weight="600" fill="#1d4ed8">Tension wood (pulling)</text><line x1="86" y1="122" x2="215" y2="112" stroke="#c2410c" stroke-width="2.5"/><text x="155" y="140" text-anchor="middle" font-size="11.5" font-family="sans-serif" font-weight="600" fill="#c2410c">Compression side (pushing)</text><line x1="258" y1="98" x2="258" y2="146" stroke="#16241d" stroke-width="2.5"/><polygon points="258,154 252,143 264,143" fill="#16241d"/><text x="276" y="132" font-size="12" font-family="sans-serif" font-weight="600" fill="#16241d">F</text><text x="160" y="176" text-anchor="middle" font-size="11.5" font-family="sans-serif" fill="#4d5c54">Cantilever limb bending moment M = F · L</text></svg>',
+        caption: 'Tension and compression forces along a cantilevered live oak limb',
         threads: [
           'Why is live oak wood so unusually heavy and interlocking?',
           'How do its roots anchor against hurricane uplift?',
@@ -480,11 +579,37 @@ export async function streamDemoDeepDive({ lensSetId, lensKey, signal, onUpdate 
   for (let i = 0; i < words.length; i += 4) {
     await sleep(38, signal);
     built += (built ? ' ' : '') + words.slice(i, i + 4).join(' ');
-    onUpdate?.({ prose: built, threads: [] });
+    onUpdate?.({ prose: built, svg: '', svgStreaming: false, caption: '', threads: [] });
   }
-  await sleep(80, signal);
-  onUpdate?.(sample);
-  return sample;
+  if (sample.svg) {
+    onUpdate?.({ prose: sample.prose, svg: '', svgStreaming: true, caption: '', threads: [] });
+    await sleep(220, signal);
+  }
+  onUpdate?.({
+    prose: sample.prose,
+    svg: sample.svg || '',
+    svgStreaming: false,
+    caption: sample.caption || '',
+    threads: sample.threads || [],
+  });
+  return {
+    prose: sample.prose,
+    svg: sample.svg || '',
+    caption: sample.caption || '',
+    threads: sample.threads || [],
+  };
+}
+
+export async function streamDemoDiagram({ lensSetId, lensKey, signal }) {
+  const pack = DEMO_DATA[lensSetId] || DEMO_DATA.lamesh;
+  const lens = getLens(lensSetId, lensKey);
+  await sleep(350, signal);
+  const existing = pack.dives?.[lensKey];
+  if (existing?.svg) return { svg: existing.svg, caption: existing.caption || `${lens.name} schematic` };
+  return {
+    svg: `<svg viewBox="0 0 320 185" xmlns="http://www.w3.org/2000/svg"><rect x="20" y="24" width="280" height="136" rx="14" fill="#f7f4ec" stroke="${lens.color}" stroke-width="2"/><circle cx="160" cy="86" r="38" fill="${lens.color}" fill-opacity="0.14" stroke="${lens.color}" stroke-width="2.5"/><text x="160" y="92" text-anchor="middle" font-size="18" font-family="serif" font-weight="700" fill="${lens.color}">${lens.key}</text><text x="160" y="146" text-anchor="middle" font-size="12" font-family="sans-serif" fill="#16241d">${lens.name} schematic preview (live mode draws your scene)</text></svg>`,
+    caption: `${lens.name} schematic preview`,
+  };
 }
 
 export async function streamDemoFollowUp({ question, signal, onUpdate }) {

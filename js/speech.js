@@ -1,12 +1,20 @@
 // Read-aloud helper built on the browser's Web Speech API.
-// Splits longer explanations into sentence chunks so iOS Safari and desktop Chrome
-// never silently stall mid-paragraph.
+// Tuned for iOS Safari & Home Screen PWAs:
+// - Sets navigator.audioSession.type = 'playback' so sound plays even with the Silent switch on.
+// - Avoids calling speechSynthesis.cancel() right before speak() when idle (an iOS WebKit bug
+//   that silently drops the new utterance).
+// - Queues sentence chunks synchronously inside the user tap gesture and keeps strong references
+//   so WebKit never garbage-collects an utterance mid-speech.
+// - Uses system default en-US voice (explicitly assigning utter.voice can fail silently on iOS PWAs).
 
 import { settings } from './store.js';
+import { cleanMathForSpeech } from './render.js';
 
 let activeToken = 0;
 let activeId = null;
-let listeners = new Set();
+let activeUtterances = [];
+let pendingTimer = null;
+const listeners = new Set();
 
 export const isSpeechSupported = () => (
   typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'
@@ -27,12 +35,28 @@ export function getSpeakingId() {
   return activeId;
 }
 
+function ensurePlaybackAudioSession() {
+  try {
+    if ('audioSession' in navigator) {
+      navigator.audioSession.type = 'playback';
+    }
+  } catch {
+    // Ignore on browsers without AudioSession API.
+  }
+}
+
 export function stopSpeaking() {
   activeToken += 1;
   activeId = null;
+  activeUtterances = [];
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
   if (isSpeechSupported()) {
     try {
-      window.speechSynthesis.cancel();
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending) synth.cancel();
     } catch {
       // Ignore browser quirks when nothing is queued.
     }
@@ -40,20 +64,8 @@ export function stopSpeaking() {
   notify();
 }
 
-function pickVoice() {
-  if (!isSpeechSupported()) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
-  const english = voices.filter((v) => /^en\b/i.test(v.lang));
-  return (
-    english.find((v) => /Samantha|Alex|Daniel|Karen|Serena|Natural|Enhanced|Google US English/i.test(v.name)) ||
-    english.find((v) => v.localService) ||
-    english[0] ||
-    null
-  );
-}
-
 function splitSentences(text) {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const clean = cleanMathForSpeech(text);
   if (!clean) return [];
   const parts = clean.split(/(?<=[.!?])\s+/);
   const chunks = [];
@@ -70,8 +82,11 @@ function splitSentences(text) {
   return chunks;
 }
 
-export function speakText(id, text) {
-  if (!isSpeechSupported()) return false;
+export function speakText(id, text, { onError } = {}) {
+  if (!isSpeechSupported()) {
+    onError?.('Read aloud is not supported in this browser.');
+    return false;
+  }
   const chunks = splitSentences(text);
   if (!chunks.length) return false;
 
@@ -81,42 +96,82 @@ export function speakText(id, text) {
     return false;
   }
 
-  stopSpeaking();
+  const synth = window.speechSynthesis;
+  const wasBusy = Boolean(synth.speaking || synth.pending);
+
+  // Stop any prior speech without calling cancel() if already idle (iOS Safari quirk).
+  activeToken += 1;
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+  activeUtterances = [];
+  if (wasBusy) {
+    try { synth.cancel(); } catch { /* ignore */ }
+  }
+
   const token = activeToken;
   activeId = id;
   notify();
 
-  const voice = pickVoice();
+  ensurePlaybackAudioSession();
   const rate = Math.max(0.75, Math.min(1.5, getSpeechRate()));
 
-  const speakNext = (index) => {
+  const enqueueAll = () => {
     if (token !== activeToken) return;
-    if (index >= chunks.length) {
-      activeId = null;
-      notify();
-      return;
-    }
-    const utter = new SpeechSynthesisUtterance(chunks[index]);
-    utter.rate = rate;
-    utter.lang = 'en-US';
-    if (voice) utter.voice = voice;
-    utter.onend = () => speakNext(index + 1);
-    utter.onerror = () => {
-      if (token === activeToken) {
-        activeId = null;
-        notify();
-      }
-    };
     try {
-      window.speechSynthesis.speak(utter);
+      if (synth.paused) synth.resume();
+    } catch { /* ignore */ }
+
+    const utterances = chunks.map((chunk, idx) => {
+      const utter = new SpeechSynthesisUtterance(chunk);
+      utter.lang = 'en-US';
+      utter.rate = rate;
+      utter.volume = 1.0;
+
+      if (idx === chunks.length - 1) {
+        utter.onend = () => {
+          if (token === activeToken) {
+            activeId = null;
+            activeUtterances = [];
+            notify();
+          }
+        };
+      }
+      utter.onerror = (ev) => {
+        if (token !== activeToken) return;
+        const code = ev?.error || '';
+        if (code === 'canceled' || code === 'interrupted') return;
+        activeId = null;
+        activeUtterances = [];
+        notify();
+        onError?.(code ? `Voice error (${code}). Check volume or try again.` : 'Could not start voice.');
+      };
+      return utter;
+    });
+
+    activeUtterances = utterances;
+    try {
+      for (const u of utterances) synth.speak(u);
     } catch {
       if (token === activeToken) {
         activeId = null;
+        activeUtterances = [];
         notify();
+        onError?.('Could not start voice.');
       }
     }
   };
 
-  speakNext(0);
+  // When already idle, queue synchronously inside the user's tap gesture (required by iOS).
+  // Only defer slightly if we just had to cancel an in-flight utterance.
+  if (wasBusy) {
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      enqueueAll();
+    }, 60);
+  } else {
+    enqueueAll();
+  }
   return true;
 }
