@@ -1,6 +1,6 @@
 # Look — Reality Lenses
 
-A mobile-first web app (PWA) that turns your phone's camera into a lens on reality. Freeze and focus on anything in front of you to see crisp, streaming insights through **LAMESH** (*Language, Art, Mathematics, Engineering, Science, Humanities*)—or switch to **Naturalist** or **Atelier** lenses—then tap any card for an on-demand deep dive or listen aloud.
+A mobile-first web app (PWA) that turns your phone's camera into a lens on reality. Freeze and focus on anything in front of you to see crisp, streaming insights through **AS** (*Art* — visual & literary; *Science* — natural, mathematical, computing, statistics & technology) or **LAMESH** (*Language, Art, Mathematics, Engineering, Science, Humanities*), plus **Naturalist** and **Atelier** lenses—then tap any card for an on-demand deep dive (with KaTeX math and inline SVG diagrams) or listen aloud.
 
 Built in the spirit of Preserve Walks: plain HTML, CSS, and ES modules with no build step, installable from Safari or Chrome via **Add to Home Screen**, using your own OpenRouter key stored only on your device.
 

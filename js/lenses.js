@@ -3,6 +3,27 @@
 
 export const LENS_SETS = [
   {
+    id: 'as',
+    name: 'AS',
+    subtitle: 'Art (visual & literary) and Science (natural, math, computing, stats & technology)',
+    lenses: [
+      {
+        key: 'A',
+        name: 'Art',
+        color: '#be185d',
+        brief: 'Visual or literary art: light, form, color, metaphor, poetry, story, or aesthetic craft.',
+        deepPrompt: 'Explore the Art lens broadly—spanning both the visual arts (composition, light, color, texture, form, architecture, design, art-historical echoes) and the literary arts (imagery, metaphor, poetry, narrative, symbolism, evocative language). Choose whichever artistic angle most vividly illuminates what is right here.',
+      },
+      {
+        key: 'S',
+        name: 'Science',
+        color: '#0f766e',
+        brief: 'Natural sciences, mathematics, computing, statistics, engineering, and technology at work.',
+        deepPrompt: 'Explore the Science lens broadly—spanning the natural sciences (physics, chemistry, biology, ecology), the mathematical sciences (geometry, patterns, statistics, probability, algorithms, computing), and engineering or technology. Focus on the sharpest scientific, mathematical, or technological principle visible here.',
+      },
+    ],
+  },
+  {
     id: 'lamesh',
     name: 'LAMESH',
     subtitle: 'Language, Art, Mathematics, Engineering, Science, Humanities',
@@ -123,7 +144,7 @@ export const LENS_SETS = [
   },
 ];
 
-export const DEFAULT_LENS_SET_ID = 'lamesh';
+export const DEFAULT_LENS_SET_ID = 'as';
 
 export function getLensSet(id) {
   return LENS_SETS.find((set) => set.id === id) || LENS_SETS[0];

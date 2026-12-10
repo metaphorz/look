@@ -2,7 +2,7 @@
 // Plain ES modules, zero build step, mobile-first PWA.
 
 // Bump BUILD (and VERSION in sw.js) on every published update.
-const BUILD = '2026-12-10b';
+const BUILD = '2026-12-10c';
 
 import { LENS_SETS, DEFAULT_LENS_SET_ID, getLensSet, getLens } from './lenses.js';
 import {
@@ -1302,11 +1302,31 @@ function renderSettingsView() {
   audioCard.append(audioH2, rateLabel, testVoiceBtn, autoRow, gpsRow);
   view.appendChild(audioCard);
 
-  // 4. About LAMESH Card
+  // 4. About Lenses Card (AS & LAMESH)
   const aboutCard = document.createElement('section');
   aboutCard.className = 'card';
   const aboutH2 = document.createElement('h2');
-  aboutH2.textContent = 'About LAMESH';
+  aboutH2.textContent = 'About AS & LAMESH';
+
+  const asSet = getLensSet('as');
+  const asLegend = document.createElement('ul');
+  asLegend.className = 'lens-legend';
+  for (const lens of asSet.lenses) {
+    const li = document.createElement('li');
+    const b = document.createElement('span');
+    b.className = 'mini-badge';
+    b.style.setProperty('--lens-color', lens.color);
+    b.textContent = lens.key;
+    const text = document.createElement('div');
+    const strong = document.createElement('strong');
+    strong.textContent = `AS · ${lens.name}`;
+    const desc = document.createElement('span');
+    desc.textContent = lens.brief;
+    text.append(strong, desc);
+    li.append(b, text);
+    asLegend.appendChild(li);
+  }
+
   const lamesh = getLensSet('lamesh');
   const legend = document.createElement('ul');
   legend.className = 'lens-legend';
@@ -1318,14 +1338,14 @@ function renderSettingsView() {
     b.textContent = lens.key;
     const text = document.createElement('div');
     const strong = document.createElement('strong');
-    strong.textContent = lens.name;
+    strong.textContent = `LAMESH · ${lens.name}`;
     const desc = document.createElement('span');
     desc.textContent = lens.brief;
     text.append(strong, desc);
     li.append(b, text);
     legend.appendChild(li);
   }
-  aboutCard.append(aboutH2, legend);
+  aboutCard.append(aboutH2, asLegend, legend);
   view.appendChild(aboutCard);
 
   const versionNote = document.createElement('p');

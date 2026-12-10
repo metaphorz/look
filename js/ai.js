@@ -516,6 +516,33 @@ const DEMO_DATA = {
       },
     },
   },
+  as: {
+    subject: 'Coastal Live Oak & Spanish Moss',
+    hooks: {
+      A: 'Calligraphic dark boughs and silver moss veils turn sunlight into living chiaroscuro and Southern Gothic imagery.',
+      S: 'Self-similar fractal limbs (D ≈ 2.4) balance solar capture, wind-load mechanics, and air-fed epiphyte biology.',
+    },
+    dives: {
+      A: {
+        prose: 'Visually, a mature live oak works like ink calligraphy across bright coastal sky: low sweeping boughs carve bold negative-space arches while hanging Spanish moss introduces cool silver vertical rhythm against warm shadowed bark.\n\nIn the literary arts, that draped silhouette became an enduring metaphor for memory and time across Southern poetry and fiction—an evergreen canopy that refuses winter’s bareness, turning an ordinary roadside tree into a cathedral of shade and story.',
+        threads: [
+          'Which poets and painters drew inspiration from live oaks?',
+          'How does golden-hour vs. overcast light shift this mood?',
+          'Suggest a three-line haiku or quick sketch exercise for this scene',
+        ],
+      },
+      S: {
+        prose: 'Across natural, mathematical, and technological sciences, this canopy is an optimized distributed network. Its limbs repeat a recursive branching rule with fractal dimension $D = \\frac{\\ln N}{\\ln(1/r)} \\approx 2.4$, while Leonardo’s area law conserves vascular flow at every fork: $$A_0 \\approx A_1 + A_2$$\n\nFrom a computing and engineering view, that branching topology mirrors efficient routing trees and cantilevered trusses: dense tension wood along the upper arc resists bending moment $M = F \\cdot L$, while epiphytic Spanish moss harvests rain and airborne nutrients without tapping a drop of sap.',
+        svg: '<svg viewBox="0 0 320 185" xmlns="http://www.w3.org/2000/svg"><line x1="160" y1="165" x2="160" y2="102" stroke="#173f30" stroke-width="14" stroke-linecap="round"/><line x1="160" y1="104" x2="108" y2="54" stroke="#0f766e" stroke-width="10" stroke-linecap="round"/><line x1="160" y1="104" x2="216" y2="58" stroke="#0f766e" stroke-width="9.5" stroke-linecap="round"/><line x1="108" y1="54" x2="72" y2="26" stroke="#1d4ed8" stroke-width="6.5" stroke-linecap="round"/><line x1="108" y1="54" x2="122" y2="20" stroke="#1d4ed8" stroke-width="6.5" stroke-linecap="round"/><line x1="216" y1="58" x2="202" y2="22" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round"/><line x1="216" y1="58" x2="254" y2="30" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round"/><text x="160" y="179" text-anchor="middle" font-size="11.5" font-family="sans-serif" fill="#4d5c54">Recursive branching network: D ≈ 2.4, A₀ ≈ A₁ + A₂</text></svg>',
+        caption: 'Recursive branching network and area conservation across scales',
+        threads: [
+          'How do computer algorithms model recursive tree growth?',
+          'How do statistical distributions describe canopy light gaps?',
+          'How does Spanish moss harvest moisture without roots?',
+        ],
+      },
+    },
+  },
   naturalist: {
     subject: 'Coastal Live Oak & Spanish Moss',
     hooks: {
