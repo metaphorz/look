@@ -2,9 +2,9 @@
 // Plain ES modules, zero build step, mobile-first PWA.
 
 // Bump BUILD (and VERSION in sw.js) on every published update.
-const BUILD = '2026-12-10c';
+const BUILD = '2026-12-10d';
 
-import { LENS_SETS, DEFAULT_LENS_SET_ID, getLensSet, getLens } from './lenses.js';
+import { LENS_SETS, DEFAULT_LENS_SET_ID, isActiveLensSet, getLensSet, getLens } from './lenses.js';
 import {
   settings,
   listJournal,
@@ -55,9 +55,14 @@ import {
 // =========================================================================
 // STATE
 // =========================================================================
+function getInitialLensSetId() {
+  const saved = settings.get('lensSetId', DEFAULT_LENS_SET_ID);
+  return isActiveLensSet(saved) ? saved : DEFAULT_LENS_SET_ID;
+}
+
 const state = {
   tab: 'lens',
-  lensSetId: settings.get('lensSetId', DEFAULT_LENS_SET_ID),
+  lensSetId: getInitialLensSetId(),
   facingMode: 'environment',
   stream: null,
   track: null,
@@ -318,6 +323,10 @@ function setMode(mode) {
     abortDive();
     stopSpeaking();
     state.capture = null;
+    if (!isActiveLensSet(state.lensSetId)) {
+      state.lensSetId = getInitialLensSetId();
+      renderLensSetBar();
+    }
     els.frozenImg.hidden = true;
     els.frozenImg.removeAttribute('src');
     els.video.hidden = false;
@@ -340,6 +349,10 @@ function setMode(mode) {
 }
 
 function startFrozenCapture({ displayUrl, aiUrl, width, height, zoom = 1, demo = false }) {
+  if (!isActiveLensSet(state.lensSetId)) {
+    state.lensSetId = getInitialLensSetId();
+    renderLensSetBar();
+  }
   state.capture = {
     id: (crypto.randomUUID ? crypto.randomUUID() : `look-${Date.now()}`),
     displayUrl,
@@ -1075,7 +1088,9 @@ async function renderJournalView() {
 async function reopenJournalEntry(entry) {
   const setId = entry.lastLensSetId || Object.keys(entry.bySet || {})[0] || DEFAULT_LENS_SET_ID;
   state.lensSetId = setId;
-  settings.set('lensSetId', setId);
+  if (isActiveLensSet(setId)) {
+    settings.set('lensSetId', setId);
+  }
   renderLensSetBar();
 
   const aiUrl = entry.aiUrl || await resizeDataUrl(entry.displayUrl, getImageMaxEdge());

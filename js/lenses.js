@@ -72,6 +72,10 @@ export const LENS_SETS = [
       },
     ],
   },
+];
+
+// Additional lens sets kept ready to re-enable by moving them back into LENS_SETS.
+export const ARCHIVED_LENS_SETS = [
   {
     id: 'naturalist',
     name: 'Naturalist',
@@ -146,8 +150,16 @@ export const LENS_SETS = [
 
 export const DEFAULT_LENS_SET_ID = 'as';
 
+export function isActiveLensSet(id) {
+  return LENS_SETS.some((set) => set.id === id);
+}
+
 export function getLensSet(id) {
-  return LENS_SETS.find((set) => set.id === id) || LENS_SETS[0];
+  return (
+    LENS_SETS.find((set) => set.id === id)
+    || ARCHIVED_LENS_SETS.find((set) => set.id === id)
+    || LENS_SETS[0]
+  );
 }
 
 export function getLens(setId, key) {
