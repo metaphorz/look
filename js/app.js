@@ -2,7 +2,7 @@
 // Plain ES modules, zero build step, mobile-first PWA.
 
 // Bump BUILD (and VERSION in sw.js) on every published update.
-const BUILD = '2026-12-10d';
+const BUILD = '2026-12-11a';
 
 import { LENS_SETS, DEFAULT_LENS_SET_ID, isActiveLensSet, getLensSet, getLens } from './lenses.js';
 import {
@@ -44,10 +44,17 @@ import {
   makeDemoScene,
 } from './camera.js';
 import {
+  VOICE_MODELS,
+  GEMINI_VOICES,
   isSpeechSupported,
+  getVoiceModel,
+  getGeminiVoice,
   getSpeechRate,
+  setLiveSpeechRate,
+  primeAudio,
   onSpeechChange,
   getSpeakingId,
+  getSpeechState,
   speakText,
   stopSpeaking,
 } from './speech.js';
@@ -376,6 +383,7 @@ function freezeCurrentView() {
     els.photoInput.click();
     return;
   }
+  if (settings.get('autoReadGlance', false)) primeAudio();
   try {
     const frame = captureVideoFrame(els.video, {
       maxEdge: getImageMaxEdge(),
@@ -399,6 +407,7 @@ async function handlePhotoSelected(file) {
 }
 
 function launchDemoScene() {
+  if (settings.get('autoReadGlance', false)) primeAudio();
   const frame = makeDemoScene();
   startFrozenCapture({ ...frame, zoom: 1, demo: true });
 }
@@ -1261,6 +1270,32 @@ function renderSettingsView() {
   const audioH2 = document.createElement('h2');
   audioH2.textContent = 'Read Aloud & Context';
 
+  const geminiVoiceField = makeSelect(
+    'Google Gemini voice',
+    'Natural Gemini Live voices served through your OpenRouter key.',
+    GEMINI_VOICES,
+    getGeminiVoice(),
+    (val) => {
+      stopSpeaking();
+      settings.set('geminiVoice', val);
+      showToast(`Voice set to ${val}`);
+    },
+  );
+  geminiVoiceField.hidden = getVoiceModel() === 'browser';
+
+  const voiceModelField = makeSelect(
+    'Voice engine',
+    'Uses your OpenRouter key for natural Gemini speech; falls back to device voice offline or without a key.',
+    VOICE_MODELS,
+    getVoiceModel(),
+    (val) => {
+      stopSpeaking();
+      settings.set('voiceModel', val);
+      geminiVoiceField.hidden = val === 'browser';
+      showToast(val === 'browser' ? 'Switched to device voice' : 'Gemini voice enabled');
+    },
+  );
+
   const rateLabel = document.createElement('label');
   rateLabel.className = 'field';
   const rateVal = getSpeechRate();
@@ -1276,6 +1311,7 @@ function renderSettingsView() {
     const v = Number(rateInput.value);
     rateCaption.textContent = `Speech speed: ${v.toFixed(2)}×`;
     settings.set('speechRate', v);
+    setLiveSpeechRate(v);
   });
   rateLabel.append(rateCaption, rateInput);
 
@@ -1305,16 +1341,24 @@ function renderSettingsView() {
   gpsRow.append(gpsText, gpsCheck);
 
   const testVoiceBtn = document.createElement('button');
+  testVoiceBtn.id = 'test-voice-btn';
   testVoiceBtn.type = 'button';
   testVoiceBtn.className = 'btn';
-  testVoiceBtn.textContent = 'Test Voice';
+  const updateTestBtnLabel = (speakingId, speechState) => {
+    if (speakingId === 'test-voice') {
+      testVoiceBtn.textContent = speechState === 'loading' ? 'Loading voice…' : 'Stop Voice';
+    } else {
+      testVoiceBtn.textContent = 'Test Voice';
+    }
+  };
+  updateTestBtnLabel(getSpeakingId(), getSpeechState());
   testVoiceBtn.addEventListener('click', () => {
-    speakText('test-voice', 'Look voice is ready. Tap any lens card to explore and listen.', {
+    speakText('test-voice', 'Look is ready. Tap any lens card to explore what is right in front of you.', {
       onError: (msg) => showToast(msg, 3500),
     });
   });
 
-  audioCard.append(audioH2, rateLabel, testVoiceBtn, autoRow, gpsRow);
+  audioCard.append(audioH2, voiceModelField, geminiVoiceField, rateLabel, testVoiceBtn, autoRow, gpsRow);
   view.appendChild(audioCard);
 
   // 4. About Lenses Card (AS & LAMESH)
@@ -1549,13 +1593,27 @@ function wireEvents() {
     runFollowUpQuestion(q);
   });
 
-  // Sync speaker buttons across the app whenever speech starts or ends
-  onSpeechChange((speakingId) => {
-    els.readGlanceBtn.setAttribute('aria-pressed', String(speakingId === 'glance'));
+  // Sync speaker buttons across the app whenever speech loads, starts, or ends
+  onSpeechChange((speakingId, speechState) => {
+    const glanceActive = speakingId === 'glance';
+    els.readGlanceBtn.setAttribute('aria-pressed', String(glanceActive));
+    els.readGlanceBtn.dataset.speechState = glanceActive ? speechState : 'idle';
+
     const diveId = state.activeDive
       ? `dive:${state.activeDive.lensSetId}:${state.activeDive.lensKey}`
       : null;
-    els.diveReadBtn.setAttribute('aria-pressed', String(Boolean(diveId && speakingId === diveId)));
+    const diveActive = Boolean(diveId && speakingId === diveId);
+    els.diveReadBtn.setAttribute('aria-pressed', String(diveActive));
+    els.diveReadBtn.dataset.speechState = diveActive ? speechState : 'idle';
+
+    const testBtn = $('test-voice-btn');
+    if (testBtn) {
+      if (speakingId === 'test-voice') {
+        testBtn.textContent = speechState === 'loading' ? 'Loading voice…' : 'Stop Voice';
+      } else {
+        testBtn.textContent = 'Test Voice';
+      }
+    }
   });
 
   // Pause camera cleanly when switching away from the app on mobile

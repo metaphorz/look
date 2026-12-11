@@ -169,6 +169,13 @@ a { color: var(--green); }
 }
 .icon-btn[aria-pressed="true"] .ic-speak { display: none; }
 .icon-btn[aria-pressed="true"] .ic-stop { display: block; }
+.icon-btn[data-speech-state="loading"] {
+  animation: voice-pulse 1.1s ease-in-out infinite;
+}
+@keyframes voice-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
 
 .card {
   background: var(--card);
